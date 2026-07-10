@@ -1,9 +1,102 @@
 const TASKS_URL = "/api/tasks";
 const CATEGORIES_URL = "/api/categories";
+const AUTH_URL = "/api/auth";
+
+const authView = document.getElementById("auth-view");
+const appView = document.getElementById("app-view");
+const loginForm = document.getElementById("login-form");
+const registerForm = document.getElementById("register-form");
+const loginError = document.getElementById("login-error");
+const registerError = document.getElementById("register-error");
+const tabLogin = document.getElementById("tab-login");
+const tabRegister = document.getElementById("tab-register");
+const accountEmail = document.getElementById("account-email");
+const logoutButton = document.getElementById("logout-button");
+
+function showAuthTab(tab) {
+  const isLogin = tab === "login";
+  tabLogin.classList.toggle("is-active", isLogin);
+  tabRegister.classList.toggle("is-active", !isLogin);
+  loginForm.hidden = !isLogin;
+  registerForm.hidden = isLogin;
+  loginError.textContent = "";
+  registerError.textContent = "";
+}
+
+tabLogin.addEventListener("click", () => showAuthTab("login"));
+tabRegister.addEventListener("click", () => showAuthTab("register"));
+
+async function showApp(user) {
+  accountEmail.textContent = user.email;
+  authView.hidden = true;
+  appView.hidden = false;
+  await loadCategories();
+  await fetchTasks();
+}
+
+function showAuth() {
+  authView.hidden = false;
+  appView.hidden = true;
+}
+
+loginForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  loginError.textContent = "";
+
+  const email = document.getElementById("login-email").value;
+  const password = document.getElementById("login-password").value;
+
+  const res = await fetch(`${AUTH_URL}/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    loginError.textContent = body.error || "No se pudo iniciar sesión";
+    return;
+  }
+
+  const user = await res.json();
+  loginForm.reset();
+  await showApp(user);
+});
+
+registerForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  registerError.textContent = "";
+
+  const email = document.getElementById("register-email").value;
+  const password = document.getElementById("register-password").value;
+
+  const res = await fetch(`${AUTH_URL}/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    registerError.textContent = body.error || "No se pudo crear la cuenta";
+    return;
+  }
+
+  const user = await res.json();
+  registerForm.reset();
+  await showApp(user);
+});
+
+logoutButton.addEventListener("click", async () => {
+  await fetch(`${AUTH_URL}/logout`, { method: "POST" });
+  showAuth();
+  showAuthTab("login");
+});
 
 const form = document.getElementById("task-form");
 const list = document.getElementById("task-list");
 const categorySelect = document.getElementById("category_id");
+const categoryFilter = document.getElementById("category-filter");
 const statPending = document.getElementById("stat-pending");
 const statDone = document.getElementById("stat-done");
 
@@ -18,10 +111,19 @@ async function loadCategories() {
     categories
       .map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`)
       .join("");
+
+  categoryFilter.innerHTML =
+    '<option value="">Todas las categorías</option>' +
+    categories
+      .map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`)
+      .join("");
 }
 
 async function fetchTasks() {
-  const res = await fetch(TASKS_URL);
+  const url = categoryFilter.value
+    ? `${TASKS_URL}?category_id=${categoryFilter.value}`
+    : TASKS_URL;
+  const res = await fetch(url);
   const tasks = await res.json();
   renderStats(tasks);
   renderTasks(tasks);
@@ -203,7 +305,16 @@ list.addEventListener("submit", async (e) => {
   await fetchTasks();
 });
 
+categoryFilter.addEventListener("change", fetchTasks);
+
 (async function init() {
-  await loadCategories();
-  await fetchTasks();
+  const res = await fetch(`${AUTH_URL}/me`);
+
+  if (res.ok) {
+    const user = await res.json();
+    await showApp(user);
+  } else {
+    showAuth();
+    showAuthTab("login");
+  }
 })();

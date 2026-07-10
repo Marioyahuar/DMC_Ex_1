@@ -8,30 +8,61 @@
 </head>
 <body>
   <main class="app">
-    <header class="app-header">
-      <h1>Mi To-Do List</h1>
-      <div class="stats">
-        <span id="stat-pending" class="stat">0 pendientes</span>
-        <span id="stat-done" class="stat stat-done">0 completadas</span>
-      </div>
-    </header>
+    <section id="auth-view" class="auth-view" hidden>
+      <div class="auth-card">
+        <h1>Mi To-Do List</h1>
+        <div class="auth-tabs">
+          <button type="button" id="tab-login" class="auth-tab is-active" data-tab="login">Ingresar</button>
+          <button type="button" id="tab-register" class="auth-tab" data-tab="register">Registrarme</button>
+        </div>
 
-    <form id="task-form" class="task-form">
-      <input type="text" id="title" placeholder="¿Qué hay que hacer?" required />
-      <textarea id="description" placeholder="Descripción (opcional)"></textarea>
-      <div class="task-form-row">
-        <select id="category_id"></select>
-        <select id="priority">
-          <option value="low">Baja</option>
-          <option value="medium" selected>Media</option>
-          <option value="high">Alta</option>
-        </select>
-        <input type="date" id="due_date" />
-        <button type="submit">Agregar</button>
-      </div>
-    </form>
+        <form id="login-form" class="auth-form">
+          <input type="email" id="login-email" placeholder="Email" required autocomplete="username" />
+          <input type="password" id="login-password" placeholder="Contraseña" required autocomplete="current-password" />
+          <p class="auth-error" id="login-error"></p>
+          <button type="submit">Ingresar</button>
+        </form>
 
-    <ul id="task-list" class="task-list"></ul>
+        <form id="register-form" class="auth-form" hidden>
+          <input type="email" id="register-email" placeholder="Email" required autocomplete="username" />
+          <input type="password" id="register-password" placeholder="Contraseña (mín. 8 caracteres)" required autocomplete="new-password" minlength="8" />
+          <p class="auth-error" id="register-error"></p>
+          <button type="submit">Crear cuenta</button>
+        </form>
+      </div>
+    </section>
+
+    <div id="app-view" hidden>
+      <header class="app-header">
+        <h1>Mi To-Do List</h1>
+        <div class="stats">
+          <span id="stat-pending" class="stat">0 pendientes</span>
+          <span id="stat-done" class="stat stat-done">0 completadas</span>
+        </div>
+        <select id="category-filter" class="category-filter"></select>
+        <div class="account-bar">
+          <span id="account-email" class="account-email"></span>
+          <button type="button" id="logout-button" class="logout-button">Salir</button>
+        </div>
+      </header>
+
+      <form id="task-form" class="task-form">
+        <input type="text" id="title" placeholder="¿Qué hay que hacer?" required />
+        <textarea id="description" placeholder="Descripción (opcional)"></textarea>
+        <div class="task-form-row">
+          <select id="category_id"></select>
+          <select id="priority">
+            <option value="low">Baja</option>
+            <option value="medium" selected>Media</option>
+            <option value="high">Alta</option>
+          </select>
+          <input type="date" id="due_date" />
+          <button type="submit">Agregar</button>
+        </div>
+      </form>
+
+      <ul id="task-list" class="task-list"></ul>
+    </div>
   </main>
 
   <script src="app.js"></script>

@@ -15,16 +15,31 @@ const SELECT_TASKS = `
   LEFT JOIN categories c ON c.id = t.category_id
 `;
 
-function getTaskWithSubtasks(id) {
-  const task = db.prepare(`${SELECT_TASKS} WHERE t.id = ?`).get(id);
+function getTaskWithSubtasks(id, userId) {
+  const task = db.prepare(`${SELECT_TASKS} WHERE t.id = ? AND t.user_id = ?`).get(id, userId);
   if (!task) return null;
   task.subtasks = db.prepare('SELECT * FROM subtasks WHERE task_id = ? ORDER BY position ASC, id ASC').all(id);
   return task;
 }
 
+function categoryBelongsToUser(categoryId, userId) {
+  if (categoryId === null || categoryId === undefined) return true;
+  return !!db.prepare('SELECT id FROM categories WHERE id = ? AND user_id = ?').get(categoryId, userId);
+}
+
 router.get('/', (req, res) => {
-  const tasks = db.prepare(`${SELECT_TASKS} ORDER BY t.completed ASC, t.due_date IS NULL, t.due_date ASC, t.id DESC`).all();
-  const subtasksByTask = db.prepare('SELECT * FROM subtasks ORDER BY position ASC, id ASC').all();
+  const { category_id } = req.query;
+
+  const tasks = category_id
+    ? db.prepare(`${SELECT_TASKS} WHERE t.user_id = ? AND t.category_id = ? ORDER BY t.completed ASC, t.due_date IS NULL, t.due_date ASC, t.id DESC`).all(req.userId, category_id)
+    : db.prepare(`${SELECT_TASKS} WHERE t.user_id = ? ORDER BY t.completed ASC, t.due_date IS NULL, t.due_date ASC, t.id DESC`).all(req.userId);
+
+  const subtasksByTask = db.prepare(`
+    SELECT s.* FROM subtasks s
+    JOIN tasks t ON t.id = s.task_id
+    WHERE t.user_id = ?
+    ORDER BY s.position ASC, s.id ASC
+  `).all(req.userId);
 
   for (const task of tasks) {
     task.subtasks = subtasksByTask.filter((s) => s.task_id === task.id);
@@ -40,21 +55,26 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ error: 'title is required' });
   }
 
-  const stmt = db.prepare(`
-    INSERT INTO tasks (title, description, priority, due_date, category_id)
-    VALUES (?, ?, ?, ?, ?)
-  `);
-  const result = stmt.run(title.trim(), description, priority, due_date, category_id);
-  const task = getTaskWithSubtasks(result.lastInsertRowid);
+  if (!categoryBelongsToUser(category_id, req.userId)) {
+    return res.status(400).json({ error: 'invalid category_id' });
+  }
 
-  await notifyTelegram(`Nueva tarea creada: "${task.title}"`);
+  const stmt = db.prepare(`
+    INSERT INTO tasks (user_id, title, description, priority, due_date, category_id)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `);
+  const result = stmt.run(req.userId, title.trim(), description, priority, due_date, category_id);
+  const task = getTaskWithSubtasks(result.lastInsertRowid, req.userId);
+
+  // Notificaciones de Telegram deshabilitadas temporalmente, ver decisión pendiente sobre notificaciones multiusuario
+  // await notifyTelegram(`Nueva tarea creada: "${task.title}"`);
 
   res.status(201).json(task);
 });
 
 router.put('/:id', async (req, res) => {
   const { id } = req.params;
-  const existing = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id);
+  const existing = db.prepare('SELECT * FROM tasks WHERE id = ? AND user_id = ?').get(id, req.userId);
 
   if (!existing) {
     return res.status(404).json({ error: 'task not found' });
@@ -69,16 +89,21 @@ router.put('/:id', async (req, res) => {
     category_id = existing.category_id,
   } = req.body;
 
+  if (!categoryBelongsToUser(category_id, req.userId)) {
+    return res.status(400).json({ error: 'invalid category_id' });
+  }
+
   db.prepare(`
     UPDATE tasks
     SET title = ?, description = ?, priority = ?, due_date = ?, completed = ?, category_id = ?
-    WHERE id = ?
-  `).run(title, description, priority, due_date, completed ? 1 : 0, category_id, id);
+    WHERE id = ? AND user_id = ?
+  `).run(title, description, priority, due_date, completed ? 1 : 0, category_id, id, req.userId);
 
-  const updated = getTaskWithSubtasks(id);
+  const updated = getTaskWithSubtasks(id, req.userId);
 
   if (!existing.completed && updated.completed) {
-    await notifyTelegram(`Tarea completada: "${updated.title}"`);
+    // Notificaciones de Telegram deshabilitadas temporalmente, ver decisión pendiente sobre notificaciones multiusuario
+    // await notifyTelegram(`Tarea completada: "${updated.title}"`);
   }
 
   res.json(updated);
@@ -86,7 +111,7 @@ router.put('/:id', async (req, res) => {
 
 router.delete('/:id', (req, res) => {
   const { id } = req.params;
-  const result = db.prepare('DELETE FROM tasks WHERE id = ?').run(id);
+  const result = db.prepare('DELETE FROM tasks WHERE id = ? AND user_id = ?').run(id, req.userId);
 
   if (result.changes === 0) {
     return res.status(404).json({ error: 'task not found' });
@@ -99,7 +124,7 @@ router.post('/:id/subtasks', (req, res) => {
   const { id } = req.params;
   const { title } = req.body;
 
-  const task = db.prepare('SELECT id FROM tasks WHERE id = ?').get(id);
+  const task = db.prepare('SELECT id FROM tasks WHERE id = ? AND user_id = ?').get(id, req.userId);
   if (!task) {
     return res.status(404).json({ error: 'task not found' });
   }
@@ -117,6 +142,12 @@ router.post('/:id/subtasks', (req, res) => {
 
 router.put('/:id/subtasks/:subtaskId', (req, res) => {
   const { id, subtaskId } = req.params;
+
+  const task = db.prepare('SELECT id FROM tasks WHERE id = ? AND user_id = ?').get(id, req.userId);
+  if (!task) {
+    return res.status(404).json({ error: 'task not found' });
+  }
+
   const existing = db.prepare('SELECT * FROM subtasks WHERE id = ? AND task_id = ?').get(subtaskId, id);
 
   if (!existing) {
@@ -133,6 +164,12 @@ router.put('/:id/subtasks/:subtaskId', (req, res) => {
 
 router.delete('/:id/subtasks/:subtaskId', (req, res) => {
   const { id, subtaskId } = req.params;
+
+  const task = db.prepare('SELECT id FROM tasks WHERE id = ? AND user_id = ?').get(id, req.userId);
+  if (!task) {
+    return res.status(404).json({ error: 'task not found' });
+  }
+
   const result = db.prepare('DELETE FROM subtasks WHERE id = ? AND task_id = ?').run(subtaskId, id);
 
   if (result.changes === 0) {

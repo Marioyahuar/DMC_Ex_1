@@ -4,7 +4,7 @@ const db = require('../db');
 const router = express.Router();
 
 router.get('/', (req, res) => {
-  const categories = db.prepare('SELECT * FROM categories ORDER BY name ASC').all();
+  const categories = db.prepare('SELECT * FROM categories WHERE user_id = ? ORDER BY name ASC').all(req.userId);
   res.json(categories);
 });
 
@@ -16,7 +16,7 @@ router.post('/', (req, res) => {
   }
 
   try {
-    const result = db.prepare('INSERT INTO categories (name, color) VALUES (?, ?)').run(name.trim(), color);
+    const result = db.prepare('INSERT INTO categories (user_id, name, color) VALUES (?, ?, ?)').run(req.userId, name.trim(), color);
     const category = db.prepare('SELECT * FROM categories WHERE id = ?').get(result.lastInsertRowid);
     res.status(201).json(category);
   } catch (err) {

@@ -11,14 +11,24 @@ const db = new Database(path.join(dataDir, 'todo.db'));
 db.pragma('foreign_keys = ON');
 
 db.exec(`
+  CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
   CREATE TABLE IF NOT EXISTS categories (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL UNIQUE,
-    color TEXT NOT NULL DEFAULT '#6b7280'
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    color TEXT NOT NULL DEFAULT '#6b7280',
+    UNIQUE (user_id, name)
   );
 
   CREATE TABLE IF NOT EXISTS tasks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     title TEXT NOT NULL,
     description TEXT DEFAULT '',
     priority TEXT NOT NULL DEFAULT 'medium',
@@ -36,18 +46,5 @@ db.exec(`
     position INTEGER NOT NULL DEFAULT 0
   );
 `);
-
-const seedCategories = db.prepare('SELECT COUNT(*) AS count FROM categories').get();
-if (seedCategories.count === 0) {
-  const insert = db.prepare('INSERT INTO categories (name, color) VALUES (?, ?)');
-  const seed = db.transaction((rows) => {
-    for (const row of rows) insert.run(row.name, row.color);
-  });
-  seed([
-    { name: 'Personal', color: '#4f46e5' },
-    { name: 'Trabajo', color: '#f59e0b' },
-    { name: 'Estudio', color: '#10b981' },
-  ]);
-}
 
 module.exports = db;
